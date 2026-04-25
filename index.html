@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>物品記憶展間 - 實體掃描版</title>
+    <!-- 引入掃描庫 -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --overlay-bg: rgba(0, 0, 0, 0.8);
+            --accent-color: #e0e0e0;
+        }
+
+        body, html {
+            margin: 0; padding: 0; height: 100%;
+            font-family: "Microsoft JhengHei", sans-serif;
+            background-color: var(--bg-color);
+            color: white; overflow: hidden;
+        }
+
+        /* 展間背景 */
+        .stage {
+            display: flex; justify-content: space-around; align-items: flex-end;
+            height: 100vh; padding-bottom: 100px;
+            transition: transform 1s cubic-bezier(0.4, 0, 0.2, 1);
+            filter: blur(5px);
+        }
+
+        .pedestal {
+            width: 120px; height: 200px;
+            background: linear-gradient(to top, #333, #555);
+            text-align: center; border: 1px solid #777;
+        }
+
+        .artwork {
+            width: 60px; height: 60px;
+            background-color: var(--accent-color);
+            margin: -80px auto 0; border-radius: 50%;
+        }
+
+        /* 歡迎視窗與掃描器 */
+        #welcome-overlay {
+            position: fixed; inset: 0;
+            background: var(--overlay-bg);
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            z-index: 100;
+        }
+
+        #reader {
+            width: 300px;
+            background: #000;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 2px solid #555;
+        }
+
+        .breathe-text {
+            margin: 20px 0; font-size: 1.2rem;
+            animation: breathe 3s ease-in-out infinite;
+        }
+
+        @keyframes breathe {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+
+        /* 物品介紹欄 */
+        #info-panel {
+            position: fixed; bottom: 10%; left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.95);
+            color: #333; padding: 25px; border-radius: 12px;
+            display: none; width: 80%; max-width: 400px;
+            text-align: center; z-index: 150;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        /* 結束與彩蛋畫面 (保持原樣) */
+        .modal {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: white; color: #333; padding: 40px; border-radius: 15px;
+            display: none; text-align: center; z-index: 200;
+        }
+
+        .key-icon { font-size: 60px; cursor: pointer; display: block; animation: bounce 2s infinite; }
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-15px); } }
+
+        #door-scene, #memory-scene {
+            position: fixed; inset: 0; display: none; z-index: 300;
+        }
+        #door-scene { background: #000; justify-content: center; align-items: center; }
+        #memory-scene { background: white; color: #333; flex-direction: column; padding: 40px; overflow-y: auto; }
+
+        .door { width: 150px; height: 250px; border: 5px solid #5d4037; background: #8d6e63; cursor: pointer; position: relative; }
+        .door-handle { position: absolute; right: 10px; top: 50%; width: 15px; height: 15px; background: gold; border-radius: 50%; }
+        
+        button { padding: 12px 24px; margin: 10px; cursor: pointer; border: none; background: #222; color: white; border-radius: 6px; font-size: 1rem; }
+        .close-btn { position: absolute; top: 20px; right: 20px; }
+    </style>
+</head>
+<body>
+
+    <!-- 歡迎與掃描視窗 -->
+    <div id="welcome-overlay">
+        <h2 style="margin-bottom: 10px;">歡迎來到物品記憶展間</h2>
+        <div id="reader"></div> <!-- 相機預覽區域 -->
+        <p class="breathe-text">請掃描 QRcode 以讀取記憶</p>
+    </div>
+
+    <!-- 展間背景 -->
+    <div class="stage" id="stage">
+        <div class="pedestal" id="p1"><div class="artwork"></div><p>01</p></div>
+        <div class="pedestal" id="p2"><div class="artwork"></div><p>02</p></div>
+        <div class="pedestal" id="p3"><div class="artwork"></div><p>03</p></div>
+        <div class="pedestal" id="p4"><div class="artwork"></div><p>04</p></div>
+    </div>
+
+    <!-- 介紹欄 -->
+    <div id="info-panel">
+        <h2 id="info-title">物品名稱</h2>
+        <p id="info-text">載入中...</p>
+        <button onclick="resumeScanning()">掃描下一個</button>
+        <button onclick="showEndModal()" style="background: #888;">結束導覽</button>
+    </div>
+
+    <!-- 結束與彩蛋視窗 -->
+    <div id="end-modal" class="modal">
+        <h2>感謝參觀</h2>
+        <p id="progress-text" style="font-size: 1.5rem; font-weight: bold;"></p>
+        <div id="key-container"></div>
+        <button onclick="location.reload()">重新開始</button>
+    </div>
+
+    <div id="door-scene">
+        <div class="door" onclick="openDoor()"><div class="door-handle"></div></div>
+    </div>
+
+    <div id="memory-scene">
+        <button class="close-btn" onclick="location.reload()">返回首頁</button>
+        <div style="text-align: center;">
+            <img src="https://images.unsplash.com/photo-1502700807168-484a3e7889d0?w=600" alt="Memory" style="max-width: 100%; border-radius: 10px;">
+            <h3 style="margin-top: 30px;">這是一段被喚醒的珍貴回憶</h3>
+            <p style="line-height: 1.8; color: #555;">當你集齊了所有物品的碎片，門後的光景便是你心底最深處的風景...</p>
+        </div>
+    </div>
+
+    <script>
+        let visitedItems = new Set();
+        let html5QrCode;
+        const totalItems = 4;
+
+        // 初始化掃描器
+        function initScanner() {
+            html5QrCode = new Html5Qrcode("reader");
+            const config = { fps: 10, qrbox: { width: 200, height: 200 } };
+
+            html5QrCode.start(
+                { facingMode: "environment" }, 
+                config,
+                onScanSuccess
+            ).catch(err => {
+                console.error("相機啟動失敗", err);
+                document.querySelector('.breathe-text').innerText = "請確保開啟相機權限";
+            });
+        }
+
+        // 掃描成功回呼
+        function onScanSuccess(decodedText) {
+            // 假設 QR code 內容就是數字 "1", "2", "3", "4"
+            const id = parseInt(decodedText);
+            if (id >= 1 && id <= 4) {
+                // 停止掃描以節省效能並專注於展示
+                html5QrCode.pause(true); 
+                triggerMovement(id);
+            }
+        }
+
+        function triggerMovement(id) {
+            visitedItems.add(id);
+            document.getElementById('welcome-overlay').style.display = 'none';
+            document.getElementById('stage').style.filter = 'none';
+            
+            // 計算移動距離
+            const offsets = [-30, -10, 10, 30]; 
+            document.getElementById('stage').style.transform = `translateX(${-offsets[id-1]}%) scale(1.5)`;
+            
+            // 顯示資料
+            document.getElementById('info-title').innerText = `物品記憶 #${id}`;
+            document.getElementById('info-text').innerText = `掃描成功！這是編號 ${id} 的物品記憶碎片。`;
+            document.getElementById('info-panel').style.display = 'block';
+        }
+
+        function resumeScanning() {
+            document.getElementById('info-panel').style.display = 'none';
+            document.getElementById('welcome-overlay').style.display = 'flex';
+            document.getElementById('stage').style.transform = `translateX(0) scale(1)`;
+            document.getElementById('stage').style.filter = 'blur(5px)';
+            html5QrCode.resume();
+        }
+
+        function showEndModal() {
+            if(html5QrCode) html5QrCode.stop();
+            document.getElementById('info-panel').style.display = 'none';
+            const modal = document.getElementById('end-modal');
+            modal.style.display = 'block';
+            
+            const count = visitedItems.size;
+            document.getElementById('progress-text').innerText = `${count.toString().padStart(2, '0')}/04`;
+
+            if (count === totalItems) {
+                document.getElementById('key-container').innerHTML = 
+                    `<span class="key-icon" onclick="getKey()">🗝️</span><p>你發現了開啟門扉的鑰匙！</p>`;
+            }
+        }
+
+        function getKey() {
+            alert("恭喜你獲得一把鑰匙！");
+            document.getElementById('end-modal').style.display = 'none';
+            document.getElementById('door-scene').style.display = 'flex';
+        }
+
+        function openDoor() {
+            document.getElementById('door-scene').style.display = 'none';
+            document.getElementById('memory-scene').style.display = 'flex';
+        }
+
+        // 頁面載入後啟動相機
+        window.addEventListener('load', initScanner);
+    </script>
+</body>
+</html>
